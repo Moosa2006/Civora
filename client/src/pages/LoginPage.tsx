@@ -85,7 +85,7 @@ export function LoginPage() {
         className="flex justify-center mb-4"
       >
         <img
-          src="/civora_icon.jpeg"
+          src="/civora_icon.webp"
           alt="Civora"
           className="w-14 h-14 rounded-2xl object-contain bg-white p-1 shadow-2xs border border-[#E5E7EB] dark:border-[#374151] dark:ring-1 dark:ring-white/15"
         />

@@ -119,7 +119,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
     refreshUnreadCount();
 
-    const interval = setInterval(refreshUnreadCount, 25000);
+    // Background tabs do not poll; the focus listener refreshes them on return
+    const interval = setInterval(() => {
+      if (!document.hidden) refreshUnreadCount();
+    }, 25000);
 
     const onFocus = () => {
       refreshUnreadCount();

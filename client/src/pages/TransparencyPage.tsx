@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Container } from '../components/layout/Container';
 import { PageHeading } from '../components/ui/PageHeading';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
@@ -29,6 +29,7 @@ import {
   MapPinIcon,
 } from '../components/ui/icons';
 import { useRouter } from '../router';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useTranslation } from '../context/useTranslation';
 import { getStatusBadgeVariant } from '../utils/status';
 import type {
@@ -93,6 +94,8 @@ export function TransparencyPage() {
   // Public Complaints Explorer States
   const [complaints, setComplaints] = useState<PublicComplaintItem[]>([]);
   const [complaintSearch, setComplaintSearch] = useState('');
+  const debouncedComplaintSearch = useDebouncedValue(complaintSearch);
+  const complaintRequest = useRef(0);
   const [complaintStatus, setComplaintStatus] = useState('ALL');
   const [complaintPage, setComplaintPage] = useState(1);
   const [complaintTotalPages, setComplaintTotalPages] = useState(1);
@@ -103,6 +106,8 @@ export function TransparencyPage() {
   // Civic Projects Explorer States
   const [projects, setProjects] = useState<CivicProjectItem[]>([]);
   const [projectSearch, setProjectSearch] = useState('');
+  const debouncedProjectSearch = useDebouncedValue(projectSearch);
+  const projectRequest = useRef(0);
   const [projectStatus, setProjectStatus] = useState('ALL');
   const [projectPage, setProjectPage] = useState(1);
   const [projectTotalPages, setProjectTotalPages] = useState(1);
@@ -151,6 +156,8 @@ export function TransparencyPage() {
 
   // 2. Fetch Public Complaints
   const fetchPublicComplaints = useCallback(async () => {
+    // Only the newest request may update the list
+    const requestId = ++complaintRequest.current;
     setComplaintsLoading(true);
     setComplaintsError(null);
     try {
@@ -158,12 +165,13 @@ export function TransparencyPage() {
       if (complaintStatus !== 'ALL') {
         url += `&status=${encodeURIComponent(complaintStatus)}`;
       }
-      if (complaintSearch.trim()) {
-        url += `&search=${encodeURIComponent(complaintSearch.trim())}`;
+      if (debouncedComplaintSearch.trim()) {
+        url += `&search=${encodeURIComponent(debouncedComplaintSearch.trim())}`;
       }
 
       const res = await fetch(url);
       const json = await res.json();
+      if (requestId !== complaintRequest.current) return;
       if (res.ok && json.success) {
         setComplaints(json.data.complaints || []);
         if (json.data.pagination) {
@@ -174,14 +182,17 @@ export function TransparencyPage() {
         setComplaintsError(json.error?.message || 'Failed to retrieve public grievances.');
       }
     } catch {
+      if (requestId !== complaintRequest.current) return;
       setComplaintsError('Unable to connect to the transparency server. Please check your network.');
     } finally {
-      setComplaintsLoading(false);
+      if (requestId === complaintRequest.current) setComplaintsLoading(false);
     }
-  }, [complaintPage, complaintStatus, complaintSearch]);
+  }, [complaintPage, complaintStatus, debouncedComplaintSearch]);
 
   // 3. Fetch Civic Projects
   const fetchCivicProjects = useCallback(async () => {
+    // Only the newest request may update the list
+    const requestId = ++projectRequest.current;
     setProjectsLoading(true);
     setProjectsError(null);
     try {
@@ -189,12 +200,13 @@ export function TransparencyPage() {
       if (projectStatus !== 'ALL') {
         url += `&status=${encodeURIComponent(projectStatus)}`;
       }
-      if (projectSearch.trim()) {
-        url += `&search=${encodeURIComponent(projectSearch.trim())}`;
+      if (debouncedProjectSearch.trim()) {
+        url += `&search=${encodeURIComponent(debouncedProjectSearch.trim())}`;
       }
 
       const res = await fetch(url);
       const json = await res.json();
+      if (requestId !== projectRequest.current) return;
       if (res.ok && json.success) {
         setProjects(json.data.projects || []);
         if (json.data.pagination) {
@@ -205,11 +217,12 @@ export function TransparencyPage() {
         setProjectsError(json.error?.message || 'Failed to retrieve civic works projects.');
       }
     } catch {
+      if (requestId !== projectRequest.current) return;
       setProjectsError('Unable to connect to the civic projects server. Please check your network.');
     } finally {
-      setProjectsLoading(false);
+      if (requestId === projectRequest.current) setProjectsLoading(false);
     }
-  }, [projectPage, projectStatus, projectSearch]);
+  }, [projectPage, projectStatus, debouncedProjectSearch]);
 
   // 4. Fetch Project Detail
   const fetchProjectDetail = async (id: string) => {

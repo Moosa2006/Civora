@@ -69,7 +69,7 @@ export class ComplaintConsolidationService {
     const inputTitleTokens = tokenizeText(input.title);
     const inputDescTokens = tokenizeText(input.description);
 
-    // Query active, unresolved complaints in the same category or ward/locality
+    // Query active, unresolved complaints in the same category (other categories never merge)
     const activeComplaints = await prisma.complaint.findMany({
       where: {
         status: {
@@ -83,11 +83,7 @@ export class ComplaintConsolidationService {
         isModerated: false,
         // Only evaluate master complaints directly (if a candidate is linked, resolve to root master)
         isMaster: true,
-        OR: [
-          { categoryId: input.categoryId },
-          ...(input.ward ? [{ ward: { equals: input.ward, mode: 'insensitive' as const } }] : []),
-          ...(input.locality ? [{ locality: { equals: input.locality, mode: 'insensitive' as const } }] : []),
-        ],
+        categoryId: input.categoryId,
       },
       select: {
         id: true,

@@ -156,6 +156,7 @@ export const PLATFORM_SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
 let settingsCache: Record<string, string> | null = null;
 let lastCacheTime = 0;
 const CACHE_TTL_MS = 15000;
+let settingsVersion = 0;
 
 export async function initializeDefaultSettings(): Promise<void> {
   for (const def of Object.values(PLATFORM_SETTING_DEFINITIONS)) {
@@ -173,12 +174,25 @@ export async function initializeDefaultSettings(): Promise<void> {
   }
 }
 
+let settingsLoad: Promise<Record<string, string>> | null = null;
+
 export async function getAllSettingsMap(): Promise<Record<string, string>> {
-  const now = Date.now();
-  if (settingsCache && now - lastCacheTime < CACHE_TTL_MS) {
+  if (settingsCache && Date.now() - lastCacheTime < CACHE_TTL_MS) {
     return settingsCache;
   }
 
+  // Concurrent requests share a single query when the cache expires
+  if (!settingsLoad) {
+    const load = loadSettingsMap().finally(() => {
+      if (settingsLoad === load) settingsLoad = null;
+    });
+    settingsLoad = load;
+  }
+  return settingsLoad;
+}
+
+async function loadSettingsMap(): Promise<Record<string, string>> {
+  const version = settingsVersion;
   const settings = await prisma.platformSetting.findMany();
   const map: Record<string, string> = {};
 
@@ -190,8 +204,11 @@ export async function getAllSettingsMap(): Promise<Record<string, string>> {
     map[s.key] = s.value;
   }
 
-  settingsCache = map;
-  lastCacheTime = now;
+  // Do not cache a read that an update has overtaken
+  if (version === settingsVersion) {
+    settingsCache = map;
+    lastCacheTime = Date.now();
+  }
   return map;
 }
 
@@ -296,6 +313,8 @@ export async function updatePlatformSetting(
   });
 
   // Invalidate cache immediately
+  settingsVersion += 1;
+  settingsLoad = null;
   settingsCache = null;
   lastCacheTime = 0;
 

@@ -27,63 +27,34 @@ export class SlaEngine {
   ) {
     const now = new Date();
 
-    // 1. Exact Category + Priority
-    if (categoryId && priority) {
-      const exactPolicy = await prisma.slaPolicy.findFirst({
-        where: {
-          categoryId,
-          priority,
-          isActive: true,
-          effectiveStartDate: { lte: now },
-          OR: [{ effectiveEndDate: null }, { effectiveEndDate: { gte: now } }],
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (exactPolicy) return exactPolicy;
-    }
-
-    // 2. Category match (General priority)
-    if (categoryId) {
-      const categoryPolicy = await prisma.slaPolicy.findFirst({
-        where: {
-          categoryId,
-          priority: null,
-          isActive: true,
-          effectiveStartDate: { lte: now },
-          OR: [{ effectiveEndDate: null }, { effectiveEndDate: { gte: now } }],
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (categoryPolicy) return categoryPolicy;
-    }
-
-    // 3. Priority match (General category)
-    if (priority) {
-      const priorityPolicy = await prisma.slaPolicy.findFirst({
-        where: {
-          categoryId: null,
-          priority,
-          isActive: true,
-          effectiveStartDate: { lte: now },
-          OR: [{ effectiveEndDate: null }, { effectiveEndDate: { gte: now } }],
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (priorityPolicy) return priorityPolicy;
-    }
-
-    // 4. Default policy fallback
-    const defaultPolicy = await prisma.slaPolicy.findFirst({
+    // Load every policy that could apply in one query, then pick by precedence
+    const policies = await prisma.slaPolicy.findMany({
       where: {
-        isDefault: true,
         isActive: true,
         effectiveStartDate: { lte: now },
-        OR: [{ effectiveEndDate: null }, { effectiveEndDate: { gte: now } }],
+        AND: [
+          { OR: [{ effectiveEndDate: null }, { effectiveEndDate: { gte: now } }] },
+          {
+            OR: [
+              { isDefault: true },
+              ...(categoryId ? [{ categoryId }] : []),
+              ...(priority ? [{ categoryId: null, priority }] : []),
+            ],
+          },
+        ],
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return defaultPolicy || null;
+    return (
+      (categoryId &&
+        priority &&
+        policies.find((p) => p.categoryId === categoryId && p.priority === priority)) ||
+      (categoryId && policies.find((p) => p.categoryId === categoryId && p.priority === null)) ||
+      (priority && policies.find((p) => p.categoryId === null && p.priority === priority)) ||
+      policies.find((p) => p.isDefault) ||
+      null
+    );
   }
 
   /**

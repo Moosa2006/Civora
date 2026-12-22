@@ -140,6 +140,7 @@ describe('Module 12: Document & Evidence Management, Secure File Uploads & Resol
         categoryId: catPwdId,
         priority: 'HIGH',
         locality: 'Indiranagar 100ft Road',
+        ward: 'Ward 112',
         locationAddress: 'Near Metro Station Pillar 42',
         description: 'Large crater spanning 2 meters causing safety hazard.',
       }),

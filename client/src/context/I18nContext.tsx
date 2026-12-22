@@ -10,6 +10,9 @@ import {
   type SupportedLocale,
   LOCALE_INFO,
   type LocaleMetadata,
+  LOCALE_STORAGE_KEY as STORAGE_KEY,
+  detectInitialLocale,
+  loadLocale,
   resolveTranslationKey,
   formatLocaleDate,
   formatLocaleNumber,
@@ -28,30 +31,11 @@ export interface I18nContextType {
 
 export const I18nContext = createContext<I18nContextType | null>(null);
 
-const STORAGE_KEY = 'civora_language';
-
-function detectInitialLocale(): SupportedLocale {
-  if (typeof window === 'undefined') return 'en';
-
-  // 1. Check localStorage
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved && (SUPPORTED_LOCALES as readonly string[]).includes(saved)) {
-    return saved as SupportedLocale;
-  }
-
-  // 2. Check navigator.language
-  const browserLang = navigator.language?.toLowerCase() || '';
-  if (browserLang.startsWith('hi')) return 'hi';
-  if (browserLang.startsWith('pa')) return 'pa';
-
-  // 3. Default to English
-  return 'en';
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>(detectInitialLocale);
   const [isChangingLocale, setIsChangingLocale] = useState(false);
   const { isAuthenticated, user } = useAuth();
+  const userId = user?.id;
 
   // Sync HTML document attributes on mount & locale change
   useEffect(() => {
@@ -62,7 +46,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // Sync authenticated user's remote preference when logging in
   useEffect(() => {
     async function syncRemotePreference() {
-      if (!isAuthenticated || !user) return;
+      if (!isAuthenticated || !userId) return;
       try {
         const res = await fetch('/api/accessibility/preferences', {
           headers: { Accept: 'application/json' },
@@ -72,6 +56,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           if (json.success && json.data?.preferences?.language) {
             const remoteLang = json.data.preferences.language as SupportedLocale;
             if ((SUPPORTED_LOCALES as readonly string[]).includes(remoteLang)) {
+              await loadLocale(remoteLang);
               setLocaleState(remoteLang);
               localStorage.setItem(STORAGE_KEY, remoteLang);
             }
@@ -83,13 +68,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
 
     syncRemotePreference();
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, userId]);
 
   const setLocale = useCallback(
     async (newLocale: SupportedLocale) => {
       if (!SUPPORTED_LOCALES.includes(newLocale)) return;
 
       setIsChangingLocale(true);
+      try {
+        await loadLocale(newLocale);
+      } catch {
+        // Language file could not be downloaded; stay on the current language
+        setIsChangingLocale(false);
+        return;
+      }
       setLocaleState(newLocale);
       localStorage.setItem(STORAGE_KEY, newLocale);
       document.documentElement.lang = newLocale;

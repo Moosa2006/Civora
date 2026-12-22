@@ -607,6 +607,7 @@ describe('Module 14: Fraud Prevention, Spam Protection, Content Moderation & Abu
           categoryId: catRoadsId,
           locationAddress: 'Test Address 123',
           locality: 'Test Locality',
+          ward: 'Ward 112',
         }),
       });
 
@@ -643,6 +644,7 @@ describe('Module 14: Fraud Prevention, Spam Protection, Content Moderation & Abu
           categoryId: catRoadsId,
           locationAddress: 'Test Avenue Sector 5',
           locality: 'Sector 5',
+          ward: 'Ward 112',
         }),
       });
 

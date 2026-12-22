@@ -247,18 +247,20 @@ export class NotificationService {
         take: 5, // notify active departmental leads
       });
 
-      for (const off of deptOfficials) {
-        const notif = await this.sendNotification({
-          userId: off.id,
-          type: NotificationType.DEPARTMENT_ASSIGNED,
-          title: `New Department Grievance: ${complaint.trackingId}`,
-          message: `Complaint "${complaint.title}" has been assigned to your department.`,
-          entityType: 'COMPLAINT',
-          entityId: complaint.id,
-          actionUrl: `/official`,
-        });
-        notifications.push(notif);
-      }
+      const sent = await Promise.all(
+        deptOfficials.map((off) =>
+          this.sendNotification({
+            userId: off.id,
+            type: NotificationType.DEPARTMENT_ASSIGNED,
+            title: `New Department Grievance: ${complaint.trackingId}`,
+            message: `Complaint "${complaint.title}" has been assigned to your department.`,
+            entityType: 'COMPLAINT',
+            entityId: complaint.id,
+            actionUrl: `/official`,
+          })
+        )
+      );
+      notifications.push(...sent);
     }
 
     // 2. Notify the citizen that their issue has been assigned

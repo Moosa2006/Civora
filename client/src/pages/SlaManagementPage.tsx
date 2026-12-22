@@ -98,7 +98,7 @@ export function SlaManagementPage() {
   useEffect(() => {
     async function fetchCategories() {
       try {
-        const res = await fetch('/api/complaints/categories');
+        const res = await fetch('/api/meta/categories');
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {
           setCategories(json.data);

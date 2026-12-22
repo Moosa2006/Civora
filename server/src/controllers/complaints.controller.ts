@@ -92,21 +92,21 @@ export async function createComplaint(req: Request, res: Response, next: NextFun
     }
 
     // Evaluate multi-factor candidate consolidation in the backend
-    const consolidationDecision = await ComplaintConsolidationService.evaluateForConsolidation({
-      title,
-      description,
-      categoryId,
-      ward: ward || null,
-      locality,
-      locationAddress,
-      latitude: latitude ?? null,
-      longitude: longitude ?? null,
-      clientPerceptualHash: clientPerceptualHash || null,
-      citizenId: req.user.id,
-    });
-
-    // Generate unique, collision-resistant tracking ID
-    const trackingId = await generateUniqueTrackingId(prisma);
+    const [consolidationDecision, trackingId] = await Promise.all([
+      ComplaintConsolidationService.evaluateForConsolidation({
+        title,
+        description,
+        categoryId,
+        ward: ward || null,
+        locality,
+        locationAddress,
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
+        clientPerceptualHash: clientPerceptualHash || null,
+        citizenId: req.user.id,
+      }),
+      generateUniqueTrackingId(prisma),
+    ]);
 
     // Create complaint, link if consolidated, and update counters atomically
     const newComplaint = await prisma.$transaction(async (tx) => {
@@ -263,19 +263,15 @@ export async function createComplaint(req: Request, res: Response, next: NextFun
       return complaint;
     });
 
-    // Asynchronous notification trigger for citizen (non-fatal)
-    try {
-      await NotificationService.notifyComplaintSubmitted(newComplaint);
-    } catch (notifErr) {
-      console.warn('[Notification non-fatal failure]:', notifErr);
-    }
-
-    // Auto-bind applicable SLA policy (non-fatal)
-    try {
-      await SlaEngine.calculateAndAttachSla(prisma, newComplaint.id);
-    } catch (slaErr) {
-      console.warn('[SLA Engine non-fatal failure]:', slaErr);
-    }
+    // Notify the citizen and bind the SLA policy together; neither may fail the submission
+    await Promise.all([
+      NotificationService.notifyComplaintSubmitted(newComplaint).catch((notifErr) => {
+        console.warn('[Notification non-fatal failure]:', notifErr);
+      }),
+      SlaEngine.calculateAndAttachSla(prisma, newComplaint.id).catch((slaErr) => {
+        console.warn('[SLA Engine non-fatal failure]:', slaErr);
+      }),
+    ]);
 
     return res.status(201).json({
       success: true,

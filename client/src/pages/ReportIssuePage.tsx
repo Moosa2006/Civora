@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Container } from '../components/layout/Container';
 import { PageHeading } from '../components/ui/PageHeading';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
@@ -18,7 +18,6 @@ import {
 } from '../components/ui/icons';
 import { useAuth } from '../context/useAuth';
 import { useRouter } from '../router';
-import { LocationPickerModal } from '../components/map/LocationPickerModal';
 import { useTranslation } from '../context/useTranslation';
 import { announceToScreenReader } from '../components/ui/LiveAnnouncer';
 import { MUNICIPAL_WARDS } from '../config/wards';
@@ -30,6 +29,11 @@ import {
   type ClientImageAnalysis,
 } from '../lib/clientImageVerification';
 import type { ComplaintCategory, ComplaintPriority } from '../types/complaint';
+
+// The map library is only downloaded when a citizen opens the picker
+const LocationPickerModal = lazy(() =>
+  import('../components/map/LocationPickerModal').then((m) => ({ default: m.LocationPickerModal }))
+);
 
 export function ReportIssuePage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -96,6 +100,7 @@ export function ReportIssuePage() {
     title: string;
     status: string;
     createdAt: string;
+    evidenceFailed: boolean;
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -432,6 +437,7 @@ export function ReportIssuePage() {
       }
 
       // Mandatory evidence upload with client verification metadata
+      let evidenceFailed = false;
       if (evidenceFiles.length > 0 && json.data?.complaint?.id) {
         try {
           const formData = new FormData();
@@ -466,13 +472,15 @@ export function ReportIssuePage() {
             uploadHeaders['Authorization'] = `Bearer ${token}`;
           }
 
-          await fetch(`/api/evidence/complaints/${json.data.complaint.id}/upload`, {
+          const uploadRes = await fetch(`/api/evidence/complaints/${json.data.complaint.id}/upload`, {
             method: 'POST',
             headers: uploadHeaders,
             credentials: 'include',
             body: formData,
           });
+          evidenceFailed = !uploadRes.ok;
         } catch (uploadErr) {
+          evidenceFailed = true;
           console.warn('[Evidence Upload Error during complaint lodging]:', uploadErr);
         }
       }
@@ -487,6 +495,7 @@ export function ReportIssuePage() {
         title: json.data.complaint.title,
         status: json.data.complaint.status,
         createdAt: json.data.complaint.createdAt,
+        evidenceFailed,
       });
       announceToScreenReader(t('complaints.successTitle'));
       window.scrollTo(0, 0);
@@ -571,6 +580,12 @@ export function ReportIssuePage() {
                 Your civic issue has been officially registered with the municipal grievance portal. A unique tracking identifier has been generated.
               </p>
             </div>
+
+            {submittedData.evidenceFailed && (
+              <Alert variant="warning" title="Your photos were not uploaded">
+                The complaint is registered, but the evidence upload failed. Open the tracking page to add the photos again.
+              </Alert>
+            )}
 
             {/* Tracking ID Callout */}
             <div className="p-5 rounded-xl bg-[#F9FAFB] dark:bg-[#182230] border border-[#E5E7EB] dark:border-[#374151] max-w-md mx-auto space-y-3">
@@ -1099,13 +1114,17 @@ export function ReportIssuePage() {
       </form>
 
       {/* Location Picker Modal */}
-      <LocationPickerModal
-        isOpen={isMapPickerOpen}
-        onClose={() => setIsMapPickerOpen(false)}
-        onConfirm={handleConfirmPickedLocation}
-        initialLat={latitude ? parseFloat(latitude) : undefined}
-        initialLng={longitude ? parseFloat(longitude) : undefined}
-      />
+      {isMapPickerOpen && (
+        <Suspense fallback={null}>
+          <LocationPickerModal
+            isOpen
+            onClose={() => setIsMapPickerOpen(false)}
+            onConfirm={handleConfirmPickedLocation}
+            initialLat={latitude ? parseFloat(latitude) : undefined}
+            initialLng={longitude ? parseFloat(longitude) : undefined}
+          />
+        </Suspense>
+      )}
     </Container>
   );
 }

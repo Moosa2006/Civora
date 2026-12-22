@@ -624,7 +624,7 @@ export function AdminSystemPage() {
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await fetch('/api/sla/evaluate-all', {
+      const res = await fetch('/api/sla/evaluate', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'include',
@@ -632,7 +632,7 @@ export function AdminSystemPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
       setSuccessMsg(
-        `SLA batch evaluation completed: ${data.data?.evaluatedCount ?? 0} complaints checked (${data.data?.updatedCount ?? 0} updated, ${data.data?.escalatedCount ?? 0} escalated).`
+        `SLA batch evaluation completed: ${data.data?.evaluatedCount ?? 0} complaints checked (${data.data?.breachesDetected ?? 0} overdue, ${data.data?.escalationsCreated ?? 0} escalated).`
       );
       await fetchDashboardData();
     } catch (err: unknown) {
@@ -678,7 +678,7 @@ export function AdminSystemPage() {
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await fetch('/api/admin/config/maintenance_mode_enabled', {
+      const res = await fetch('/api/admin/config/maintenance_mode', {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'include',
@@ -1017,7 +1017,7 @@ export function AdminSystemPage() {
 
   const isDbConnected = health?.data?.database === 'connected';
   const isReady = readiness?.status === 'ready';
-  const maintenanceModeSetting = settings.find((s) => s.key === 'maintenance_mode_enabled');
+  const maintenanceModeSetting = settings.find((s) => s.key === 'maintenance_mode');
   const isMaintenanceActive = maintenanceModeSetting?.value === 'true';
 
   const tabButtons: { id: TabType; label: string; icon: React.ReactNode }[] = [

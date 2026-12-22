@@ -12,31 +12,26 @@ import { ComplaintStatus, CivicWorkStatus } from '@prisma/client';
  */
 export async function getPublicMetrics(_req: Request, res: Response, next: NextFunction) {
   try {
-    const [totalComplaints, complaintsGroupedByStatus, resolvedComplaintsWithDates, civicWorksGroupedByStatus, progressRecords] =
+    const [totalComplaints, complaintsGroupedByStatus, resolutionStats, civicWorksGroupedByStatus, progressStats] =
       await Promise.all([
         prisma.complaint.count(),
         prisma.complaint.groupBy({
           by: ['status'],
           _count: { status: true },
         }),
-        prisma.complaint.findMany({
-          where: {
-            resolvedAt: { not: null },
-          },
-          select: {
-            createdAt: true,
-            resolvedAt: true,
-          },
-        }),
+        prisma.$queryRaw<{ average: number | null; median: number | null }[]>`
+          SELECT AVG(hours)::float8 AS average,
+                 PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY hours)::float8 AS median
+          FROM (
+            SELECT EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 3600 AS hours
+            FROM "complaints"
+            WHERE "resolvedAt" >= "createdAt"
+          ) durations`,
         prisma.civicWork.groupBy({
           by: ['workStatus'],
           _count: { workStatus: true },
         }),
-        prisma.executionProgressUpdate.findMany({
-          select: {
-            physicalProgressPercentage: true,
-          },
-        }),
+        prisma.executionProgressUpdate.aggregate({ _avg: { physicalProgressPercentage: true } }),
       ]);
 
     // Map status counts
@@ -68,31 +63,11 @@ export async function getPublicMetrics(_req: Request, res: Response, next: NextF
     const resolutionRate =
       actionableTotal > 0 ? Number(((resolvedCount / actionableTotal) * 100).toFixed(1)) : 0;
 
-    // Calculate resolution durations in hours
-    const resolutionDurationsHours: number[] = [];
-    resolvedComplaintsWithDates.forEach((c) => {
-      if (c.resolvedAt && c.createdAt) {
-        const diffMs = c.resolvedAt.getTime() - c.createdAt.getTime();
-        if (diffMs >= 0) {
-          resolutionDurationsHours.push(Number((diffMs / (1000 * 60 * 60)).toFixed(1)));
-        }
-      }
-    });
+    const toOneDecimal = (value: number | null | undefined) =>
+      value === null || value === undefined ? null : Number(value.toFixed(1));
 
-    let averageResolutionHours: number | null = null;
-    let medianResolutionHours: number | null = null;
-
-    if (resolutionDurationsHours.length > 0) {
-      const sum = resolutionDurationsHours.reduce((acc, curr) => acc + curr, 0);
-      averageResolutionHours = Number((sum / resolutionDurationsHours.length).toFixed(1));
-
-      const sorted = [...resolutionDurationsHours].sort((a, b) => a - b);
-      const mid = Math.floor(sorted.length / 2);
-      medianResolutionHours =
-        sorted.length % 2 !== 0
-          ? sorted[mid]
-          : Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1));
-    }
+    const averageResolutionHours = toOneDecimal(resolutionStats[0]?.average);
+    const medianResolutionHours = toOneDecimal(resolutionStats[0]?.median);
 
     // Civic projects metrics
     const projectStatusCounts: Record<CivicWorkStatus, number> = {
@@ -110,14 +85,8 @@ export async function getPublicMetrics(_req: Request, res: Response, next: NextF
       totalProjects += item._count.workStatus;
     });
 
-    let averageProjectProgress: number | null = null;
-    if (progressRecords.length > 0) {
-      const progSum = progressRecords.reduce(
-        (acc, r) => acc + Number(r.physicalProgressPercentage),
-        0
-      );
-      averageProjectProgress = Number((progSum / progressRecords.length).toFixed(1));
-    }
+    const avgProgress = progressStats._avg.physicalProgressPercentage;
+    const averageProjectProgress = toOneDecimal(avgProgress === null ? null : Number(avgProgress));
 
     return res.status(200).json({
       success: true,
@@ -310,76 +279,51 @@ export async function getStatusDistribution(_req: Request, res: Response, next: 
  */
 export async function getDepartmentAccountability(_req: Request, res: Response, next: NextFunction) {
   try {
-    const [departments, totalComplaints] = await Promise.all([
+    const [departments, totalComplaints, statusGroups, resolutionAverages] = await Promise.all([
       prisma.department.findMany({
         where: { isActive: true },
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          description: true,
-          assignedComplaints: {
-            select: {
-              id: true,
-              status: true,
-              createdAt: true,
-              resolvedAt: true,
-            },
-          },
-        },
+        select: { id: true, code: true, name: true, description: true },
         orderBy: { name: 'asc' },
       }),
       prisma.complaint.count(),
+      prisma.complaint.groupBy({
+        by: ['assignedDepartmentId', 'status'],
+        where: { assignedDepartmentId: { not: null } },
+        _count: { _all: true },
+      }),
+      prisma.$queryRaw<{ departmentId: string; hours: number }[]>`
+        SELECT "assignedDepartmentId"::text AS "departmentId",
+               (AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt"))) / 3600)::float8 AS hours
+        FROM "complaints"
+        WHERE "assignedDepartmentId" IS NOT NULL AND "resolvedAt" >= "createdAt"
+        GROUP BY "assignedDepartmentId"`,
     ]);
 
+    const avgHoursByDepartment = new Map(resolutionAverages.map((r) => [r.departmentId, r.hours]));
+    const countsByDepartment = new Map<string, Partial<Record<ComplaintStatus, number>>>();
+    for (const group of statusGroups) {
+      const departmentId = group.assignedDepartmentId!;
+      const counts = countsByDepartment.get(departmentId) ?? {};
+      counts[group.status] = group._count._all;
+      countsByDepartment.set(departmentId, counts);
+    }
+
     const departmentMetrics = departments.map((dept) => {
-      const assigned = dept.assignedComplaints;
-      const totalAssigned = assigned.length;
+      const counts = countsByDepartment.get(dept.id) ?? {};
+      const sum = (...statuses: ComplaintStatus[]) =>
+        statuses.reduce((total, status) => total + (counts[status] ?? 0), 0);
 
-      let activeCount = 0;
-      let resolvedCount = 0;
-      let verifiedCount = 0;
-      let reopenedCount = 0;
-      const resolutionHoursList: number[] = [];
-
-      assigned.forEach((c) => {
-        if (
-          c.status === 'ASSIGNED' ||
-          c.status === 'IN_PROGRESS' ||
-          c.status === 'UNDER_REVIEW'
-        ) {
-          activeCount += 1;
-        }
-        if (c.status === 'RESOLVED' || c.status === 'VERIFIED' || c.status === 'CLOSED') {
-          resolvedCount += 1;
-        }
-        if (c.status === 'VERIFIED') {
-          verifiedCount += 1;
-        }
-        if (c.status === 'REOPENED') {
-          reopenedCount += 1;
-          activeCount += 1;
-        }
-
-        if (c.resolvedAt && c.createdAt) {
-          const diffMs = c.resolvedAt.getTime() - c.createdAt.getTime();
-          if (diffMs >= 0) {
-            resolutionHoursList.push(diffMs / (1000 * 60 * 60));
-          }
-        }
-      });
+      const totalAssigned = Object.values(counts).reduce((total, count) => total + count, 0);
+      const activeCount = sum('ASSIGNED', 'IN_PROGRESS', 'UNDER_REVIEW', 'REOPENED');
+      const resolvedCount = sum('RESOLVED', 'VERIFIED', 'CLOSED');
+      const verifiedCount = sum('VERIFIED');
+      const reopenedCount = sum('REOPENED');
 
       const resolutionRate =
         totalAssigned > 0 ? Number(((resolvedCount / totalAssigned) * 100).toFixed(1)) : 0;
 
-      const avgResolutionHours =
-        resolutionHoursList.length > 0
-          ? Number(
-              (
-                resolutionHoursList.reduce((a, b) => a + b, 0) / resolutionHoursList.length
-              ).toFixed(1)
-            )
-          : null;
+      const avgHours = avgHoursByDepartment.get(dept.id);
+      const avgResolutionHours = avgHours === undefined ? null : Number(avgHours.toFixed(1));
 
       const workloadShare =
         totalComplaints > 0 ? Number(((totalAssigned / totalComplaints) * 100).toFixed(1)) : 0;

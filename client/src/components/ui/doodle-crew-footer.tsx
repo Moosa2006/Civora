@@ -681,7 +681,7 @@ const FooterNavLink = ({
 export default function DoodleCrewFooter({
   wordmark = "CIVORA",
   brand = "Civora",
-  logoSrc = "/civora_icon.jpeg",
+  logoSrc = "/civora_icon.webp",
   blurb = "Civora is a public civic reporting and accountability platform empowering citizens to report local issues, track municipal action, and verify resolutions transparently.",
   tagline = "The Voice of the People, The Will of the Nation.",
   columns = DEFAULT_COLUMNS,

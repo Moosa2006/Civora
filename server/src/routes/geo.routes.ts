@@ -14,6 +14,7 @@ import {
   requireRoles,
 } from '../middleware/auth.middleware.js';
 import { UserRole } from '@prisma/client';
+import { publicCache } from '../middleware/publicCache.middleware.js';
 
 const router = Router();
 
@@ -33,13 +34,13 @@ router.get('/nearby', optionalAuthenticateUser, getNearbyComplaints);
  * 3. Geographic hotspots and clustering
  * GET /api/geo/hotspots
  */
-router.get('/hotspots', getGeographicHotspots);
+router.get('/hotspots', publicCache(30, 60), getGeographicHotspots);
 
 /**
  * 4. Localities directory and autocomplete
  * GET /api/geo/localities
  */
-router.get('/localities', getLocalities);
+router.get('/localities', publicCache(300, 3600), getLocalities);
 
 /**
  * 5. Geocode lookup

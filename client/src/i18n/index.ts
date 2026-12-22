@@ -1,6 +1,4 @@
 import { en, type TranslationDictionary } from './locales/en.js';
-import { hi } from './locales/hi.js';
-import { pa } from './locales/pa.js';
 
 export const SUPPORTED_LOCALES = ['en', 'hi', 'pa'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -37,11 +35,36 @@ export const LOCALE_INFO: Record<SupportedLocale, LocaleMetadata> = {
   },
 };
 
-export const dictionaries: Record<SupportedLocale, TranslationDictionary> = {
-  en,
-  hi,
-  pa,
-};
+const dictionaries: Partial<Record<SupportedLocale, TranslationDictionary>> & {
+  en: TranslationDictionary;
+} = { en };
+
+/** Downloads a language file on first use so visitors only pay for the language they read. */
+export async function loadLocale(locale: SupportedLocale): Promise<void> {
+  if (dictionaries[locale]) return;
+  if (locale === 'hi') dictionaries.hi = (await import('./locales/hi.js')).hi;
+  if (locale === 'pa') dictionaries.pa = (await import('./locales/pa.js')).pa;
+}
+
+export const LOCALE_STORAGE_KEY = 'civora_language';
+
+export function detectInitialLocale(): SupportedLocale {
+  if (typeof window === 'undefined') return 'en';
+
+  // 1. Check localStorage
+  const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+  if (saved && (SUPPORTED_LOCALES as readonly string[]).includes(saved)) {
+    return saved as SupportedLocale;
+  }
+
+  // 2. Check navigator.language
+  const browserLang = navigator.language?.toLowerCase() || '';
+  if (browserLang.startsWith('hi')) return 'hi';
+  if (browserLang.startsWith('pa')) return 'pa';
+
+  // 3. Default to English
+  return 'en';
+}
 
 /**
  * Safely resolves a dot-notation key (e.g. 'common.submit' or 'complaints.titleLabel')

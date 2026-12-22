@@ -607,6 +607,8 @@ model Complaint {
   @@index([primaryComplaintId])
   @@index([isMaster])
   @@index([affectedReportCount])
+  @@index([citizenId, createdAt])
+  @@index([status, createdAt])
   @@map("complaints")
 }
 

@@ -125,6 +125,7 @@ describe('Module 7: Official Progress Tracking, Inspections, Evidence & Verifica
         priority: 'HIGH',
         locationAddress: '100ft Ring Road, Junction 4',
         locality: 'Indiranagar',
+        ward: 'Ward 112',
       }),
     });
     const json = await res.json();

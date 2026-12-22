@@ -7,6 +7,11 @@ export async function maintenanceModeMiddleware(
   res: Response,
   next: NextFunction
 ) {
+  // Safe read-only operations are always preserved, so they skip the settings lookup entirely
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+
   try {
     const isActive = await isMaintenanceModeActive();
     if (!isActive) {
@@ -34,12 +39,7 @@ export async function maintenanceModeMiddleware(
       return next();
     }
 
-    // 4. Safe read-only operations (GET, HEAD, OPTIONS) are preserved
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
-      return next();
-    }
-
-    // 5. Non-admin write operations (POST, PUT, PATCH, DELETE) are suspended during maintenance
+    // 4. Non-admin write operations (POST, PUT, PATCH, DELETE) are suspended during maintenance
     const message = await getMaintenanceMessage();
     return res.status(503).json({
       success: false,

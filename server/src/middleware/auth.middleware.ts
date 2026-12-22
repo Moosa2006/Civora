@@ -1,13 +1,62 @@
 import type { Request, Response, NextFunction } from 'express';
-import { UserRole, AccountStatus } from '@prisma/client';
+import { UserRole, AccountStatus, type Prisma } from '@prisma/client';
 import { verifyAuthToken } from '../lib/jwt.js';
 import { prisma } from '../lib/prisma.js';
+
+const SESSION_USER_SELECT = {
+  id: true,
+  email: true,
+  name: true,
+  phone: true,
+  role: true,
+  accountStatus: true,
+  departmentId: true,
+  emailVerifiedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  department: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+    },
+  },
+  contractorId: true,
+  contractor: {
+    select: {
+      id: true,
+      name: true,
+      registrationNumber: true,
+      status: true,
+      isVerified: true,
+      licenseClass: true,
+      workCategories: true,
+    },
+  },
+} satisfies Prisma.UserSelect;
+
+function findSessionUser(userId: string) {
+  return prisma.user.findUnique({ where: { id: userId }, select: SESSION_USER_SELECT });
+}
+
+/** S05 Remediation: authenticated data must never be cached by proxies, CDNs, or browsers */
+function setPrivateCacheHeaders(res: Response) {
+  res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+}
 
 export async function authenticateUser(
   req: Request,
   res: Response,
   next: NextFunction
 ) {
+  // The app-wide optionalAuthenticateUser already verified this request's token and loaded the user
+  if (req.user) {
+    setPrivateCacheHeaders(res);
+    return next();
+  }
+
   let token: string | undefined;
 
   // 1. Check HttpOnly cookie
@@ -45,40 +94,7 @@ export async function authenticateUser(
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        phone: true,
-        role: true,
-        accountStatus: true,
-        departmentId: true,
-        emailVerifiedAt: true,
-        createdAt: true,
-        updatedAt: true,
-        department: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-          },
-        },
-        contractorId: true,
-        contractor: {
-          select: {
-            id: true,
-            name: true,
-            registrationNumber: true,
-            status: true,
-            isVerified: true,
-            licenseClass: true,
-            workCategories: true,
-          },
-        },
-      },
-    });
+    const user = await findSessionUser(payload.userId);
 
     if (!user) {
       return res.status(401).json({
@@ -100,10 +116,7 @@ export async function authenticateUser(
       });
     }
 
-    // S05 Remediation: Authenticated operational and user data must never be cached by shared proxies, CDNs, or browsers
-    res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
+    setPrivateCacheHeaders(res);
 
     req.user = user;
     return next();
@@ -140,9 +153,12 @@ export function requireRoles(...allowedRoles: UserRole[]) {
 
 export async function optionalAuthenticateUser(
   req: Request,
-  _res: Response,
+  res: Response,
   next: NextFunction
 ) {
+  // Already resolved earlier in the middleware chain
+  if (req.user) return next();
+
   let token: string | undefined;
 
   if (req.cookies && req.cookies.civora_auth_token) {
@@ -163,42 +179,11 @@ export async function optionalAuthenticateUser(
   try {
     const payload = verifyAuthToken(token);
     if (payload && payload.userId) {
-      const user = await prisma.user.findUnique({
-        where: { id: payload.userId },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          phone: true,
-          role: true,
-          accountStatus: true,
-          departmentId: true,
-          emailVerifiedAt: true,
-          createdAt: true,
-          updatedAt: true,
-          department: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-            },
-          },
-          contractorId: true,
-          contractor: {
-            select: {
-              id: true,
-              name: true,
-              registrationNumber: true,
-              status: true,
-              isVerified: true,
-              licenseClass: true,
-              workCategories: true,
-            },
-          },
-        },
-      });
+      const user = await findSessionUser(payload.userId);
 
       if (user && user.accountStatus !== AccountStatus.SUSPENDED) {
+        // Public endpoints may vary by viewer, so signed-in responses stay private too
+        setPrivateCacheHeaders(res);
         req.user = user;
       }
     }

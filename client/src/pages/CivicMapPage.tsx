@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Container } from '../components/layout/Container';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { PageHeading } from '../components/ui/PageHeading';
@@ -44,6 +44,7 @@ export const CivicMapPage: React.FC = () => {
   // Status indicators
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const latestRequest = useRef(0);
 
   // Load Categories & Localities on Mount
   useEffect(() => {
@@ -57,7 +58,7 @@ export const CivicMapPage: React.FC = () => {
 
         if (catRes.ok) {
           const catJson = await catRes.json();
-          if (catJson.success) setCategories(catJson.data.categories || []);
+          if (catJson.success) setCategories(Array.isArray(catJson.data) ? catJson.data : []);
         }
 
         if (locRes.ok) {
@@ -78,6 +79,8 @@ export const CivicMapPage: React.FC = () => {
 
   // Fetch Complaints (Map Viewport or Nearby)
   const fetchComplaints = useCallback(async () => {
+    // Only the newest request may update the map
+    const requestId = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -96,6 +99,7 @@ export const CivicMapPage: React.FC = () => {
 
         const res = await fetch(`/api/geo/nearby?${params.toString()}`);
         const json = await res.json();
+        if (requestId !== latestRequest.current) return;
         if (json.success) {
           setMarkers(json.data.complaints || []);
         } else {
@@ -118,6 +122,7 @@ export const CivicMapPage: React.FC = () => {
 
         const res = await fetch(`/api/geo/complaints?${params.toString()}`);
         const json = await res.json();
+        if (requestId !== latestRequest.current) return;
         if (json.success) {
           setMarkers(json.data.markers || []);
         } else {
@@ -125,9 +130,10 @@ export const CivicMapPage: React.FC = () => {
         }
       }
     } catch (err: any) {
+      if (requestId !== latestRequest.current) return;
       setError(err?.message || 'Network error querying civic map.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, [
     isNearbyActive,

@@ -117,6 +117,7 @@ describe('Module 6: Complaint Management & Tracking Tests', () => {
           categoryId,
           locationAddress: '123 Market Road',
           locality: 'Gandhi Chowk',
+          ward: 'Ward 112',
         }),
       });
 
@@ -186,6 +187,7 @@ describe('Module 6: Complaint Management & Tracking Tests', () => {
           categoryId,
           locationAddress: '5th Main, Koramangala',
           locality: 'Koramangala',
+          ward: 'Ward 112',
           status: 'RESOLVED', // Privileged field attempt
           trackingId: 'CIV-9999-FAKE1', // Privileged field attempt
           citizenId: citizenBId, // Attempting to impersonate Citizen B
@@ -229,6 +231,7 @@ describe('Module 6: Complaint Management & Tracking Tests', () => {
           categoryId,
           locationAddress: 'Valid Location Address',
           locality: 'Central',
+          ward: 'Ward 112',
           latitude: 195.5, // Invalid > 90
         }),
       });
@@ -247,6 +250,7 @@ describe('Module 6: Complaint Management & Tracking Tests', () => {
           categoryId: '00000000-0000-0000-0000-000000000000',
           locationAddress: 'Valid Location Address',
           locality: 'Central',
+          ward: 'Ward 112',
         }),
       });
       assert.equal(res3.status, 400);
@@ -514,6 +518,7 @@ describe('Module 6: Complaint Management & Tracking Tests', () => {
           categoryId,
           locationAddress: 'Test Location',
           locality: 'Central',
+          ward: 'Ward 112',
         }),
       });
       const newComplaint = (await createRes.json()).data.complaint;

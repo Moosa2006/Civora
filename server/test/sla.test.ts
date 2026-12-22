@@ -212,6 +212,7 @@ describe('Module 11: Service-Level Agreements (SLAs) & Escalation Tests', () => 
           priority: ComplaintPriority.HIGH,
           locationAddress: 'Market Main Street, Block B',
           locality: 'Central Market',
+          ward: 'Ward 112',
         }),
       });
 

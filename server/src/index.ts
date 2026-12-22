@@ -36,6 +36,10 @@ if (process.env.NODE_ENV !== 'test') {
       });
   });
 
+  // Outlive the platform proxy's idle connections so reused sockets are not reset mid-request
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+
   const handleShutdown = async (signal: string) => {
     console.log(`[Civora Backend] Received ${signal}. Closing server gracefully...`);
     if (server) {

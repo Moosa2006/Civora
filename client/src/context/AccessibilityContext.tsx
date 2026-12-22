@@ -67,6 +67,7 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<AccessibilityPreferences>(getInitialPreferences);
   const [isSystemReducedMotion, setIsSystemReducedMotion] = useState(false);
   const { isAuthenticated, user } = useAuth();
+  const userId = user?.id;
 
   // Detect OS media query changes
   useEffect(() => {
@@ -102,7 +103,7 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
   // Load preferences from server when logging in
   useEffect(() => {
     async function loadServerPreferences() {
-      if (!isAuthenticated || !user) return;
+      if (!isAuthenticated || !userId) return;
       try {
         const res = await fetch('/api/accessibility/preferences', {
           headers: { Accept: 'application/json' },
@@ -126,7 +127,7 @@ export function AccessibilityProvider({ children }: { children: ReactNode }) {
     }
 
     loadServerPreferences();
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, userId]);
 
   const saveToServer = useCallback(
     async (updated: Partial<AccessibilityPreferences>) => {

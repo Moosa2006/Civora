@@ -97,7 +97,7 @@ export function Footer() {
     <DoodleCrewFooter
       wordmark="CIVORA"
       brand={t('nav.brand')}
-      logoSrc="/civora_icon.jpeg"
+      logoSrc="/civora_icon.webp"
       blurb={t('footer.civicMission')}
       tagline="The Voice of the People, The Will of the Nation."
       columns={columns}

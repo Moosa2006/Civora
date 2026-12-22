@@ -143,7 +143,12 @@ export function LandingPage() {
 
           {/* Parliament Building and Citizens Assembly Image */}
           <img
-            src="/parliament.png"
+            src="/parliament.webp"
+            srcSet="/parliament-960.webp 960w, /parliament.webp 1667w"
+            sizes="(min-width: 1024px) 1024px, 100vw"
+            width={1667}
+            height={943}
+            fetchPriority="high"
             alt="Parliament of India with Citizens Assembly"
             data-scroll-reveal="true"
             data-reveal-delay="160"

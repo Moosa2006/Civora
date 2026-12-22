@@ -58,7 +58,8 @@ export function createApp() {
         ) {
           return callback(null, true);
         }
-        return callback(null, true);
+        // Unknown origins get no CORS headers, so they cannot read responses with a user's cookies
+        return callback(null, false);
       },
       credentials: true,
       methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],

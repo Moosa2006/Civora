@@ -219,10 +219,10 @@ const SCHEMA_SYNC_STATEMENTS: { desc: string; sql: string }[] = [
       "id" UUID NOT NULL DEFAULT gen_random_uuid(),
       "primaryComplaintId" UUID NOT NULL,
       "duplicateComplaintId" UUID NOT NULL,
-      "confidenceScore" DOUBLE PRECISION NOT NULL,
-      "similarityMetrics" JSONB,
-      "linkedByUserId" UUID,
-      "linkedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "similarityScore" DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+      "reason" TEXT,
+      "linkedById" UUID,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "complaint_duplicate_links_pkey" PRIMARY KEY ("id")
     );`,
   },
@@ -266,6 +266,14 @@ const SCHEMA_SYNC_STATEMENTS: { desc: string; sql: string }[] = [
   },
 
   // 8. Performance Indexes
+  {
+    desc: 'Index: complaints citizenId createdAt',
+    sql: `CREATE INDEX IF NOT EXISTS "complaints_citizenId_createdAt_idx" ON "complaints"("citizenId", "createdAt");`,
+  },
+  {
+    desc: 'Index: complaints status createdAt',
+    sql: `CREATE INDEX IF NOT EXISTS "complaints_status_createdAt_idx" ON "complaints"("status", "createdAt");`,
+  },
   {
     desc: 'Index: complaints aiAnalysisStatus',
     sql: `CREATE INDEX IF NOT EXISTS "complaints_aiAnalysisStatus_idx" ON "complaints"("aiAnalysisStatus");`,
@@ -313,6 +321,49 @@ const SCHEMA_SYNC_STATEMENTS: { desc: string; sql: string }[] = [
 ];
 
 /**
+ * Reads the current schema in one query and returns the statements whose object already exists.
+ * This keeps a normal boot to a single round trip instead of taking table locks for every statement.
+ */
+async function findAppliedStatements(): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<{ key: string }[]>`
+    SELECT 'column:' || table_name || '.' || column_name AS key
+      FROM information_schema.columns WHERE table_schema = current_schema()
+    UNION ALL
+    SELECT 'table:' || tablename FROM pg_tables WHERE schemaname = current_schema()
+    UNION ALL
+    SELECT 'index:' || indexname FROM pg_indexes WHERE schemaname = current_schema()
+    UNION ALL
+    SELECT 'constraint:' || conname FROM pg_constraint
+      WHERE connamespace = current_schema()::regnamespace
+    UNION ALL
+    SELECT 'enum:' || t.typname || '.' || e.enumlabel
+      FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typnamespace = current_schema()::regnamespace`;
+  const existing = new Set(rows.map((row) => row.key));
+
+  return new Set(
+    SCHEMA_SYNC_STATEMENTS.filter(({ sql }) => {
+      const key = schemaObjectKey(sql);
+      return key !== null && existing.has(key);
+    }).map(({ desc }) => desc)
+  );
+}
+
+function schemaObjectKey(sql: string): string | null {
+  let m = sql.match(/ALTER TYPE "(\w+)" ADD VALUE '(\w+)'/);
+  if (m) return `enum:${m[1]}.${m[2]}`;
+  m = sql.match(/conname = '(\w+)'/);
+  if (m) return `constraint:${m[1]}`;
+  m = sql.match(/ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)"/);
+  if (m) return `column:${m[1]}.${m[2]}`;
+  m = sql.match(/CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "(\w+)"/);
+  if (m) return `index:${m[1]}`;
+  m = sql.match(/CREATE TABLE IF NOT EXISTS "(\w+)"/);
+  if (m) return `table:${m[1]}`;
+  return null;
+}
+
+/**
  * Execute all additive database synchronization statements.
  * Safe for Supabase PgBouncer pooler connection strings.
  */
@@ -323,7 +374,19 @@ async function runSchemaSync(): Promise<SchemaSyncResult> {
 
   console.log('[Civora Schema Synchronizer] Verifying and applying additive database schema...');
 
+  let applied = new Set<string>();
+  try {
+    applied = await findAppliedStatements();
+  } catch (err: unknown) {
+    // Every statement is idempotent, so fall back to running them all
+    console.warn('[Civora Schema Synchronizer] Schema inspection failed:', err instanceof Error ? err.message : err);
+  }
+
   for (const item of SCHEMA_SYNC_STATEMENTS) {
+    if (applied.has(item.desc)) {
+      executedCount++;
+      continue;
+    }
     try {
       await prisma.$executeRawUnsafe(item.sql);
       executedCount++;

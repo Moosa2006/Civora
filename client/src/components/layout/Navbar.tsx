@@ -245,7 +245,7 @@ export function Navbar() {
             >
               <div className="relative flex items-center justify-center h-10 w-14 sm:h-11 sm:w-16 rounded-lg bg-white shadow-2xs border border-slate-200/90 dark:border-slate-700/80 overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-[1.03] p-0.5">
                 <img
-                  src="/civora_icon.jpeg"
+                  src="/civora_icon.webp"
                   alt="Civora"
                   className="h-full w-full object-contain"
                 />
@@ -268,104 +268,100 @@ export function Navbar() {
             className="hidden lg:flex items-center flex-1 min-w-0 px-1 xl:px-2 overflow-visible"
             aria-label="Primary Navigation"
           >
-            {isLoading ? (
-              <div className="h-8 w-64 bg-slate-100 dark:bg-[#1F2937] animate-pulse rounded-lg mx-auto" />
-            ) : (
-              <div className="flex items-center gap-1 2xl:gap-2 mx-auto shrink-0">
-                {/* Responsive Primary Navigation Items */}
-                {primaryNavItems.map((item, index) => (
-                  <NavLink
-                    key={item.id}
-                    to={item.path}
-                    className={`${navLinkBase} ${getDesktopItemClass(index)}`}
-                    activeClassName={navLinkActive}
-                  >
-                    {getNavLabel(item)}
-                  </NavLink>
-                ))}
+            <div className="flex items-center gap-1 2xl:gap-2 mx-auto shrink-0">
+              {/* Responsive Primary Navigation Items */}
+              {primaryNavItems.map((item, index) => (
+                <NavLink
+                  key={item.id}
+                  to={item.path}
+                  className={`${navLinkBase} ${getDesktopItemClass(index)}`}
+                  activeClassName={navLinkActive}
+                >
+                  {getNavLabel(item)}
+                </NavLink>
+              ))}
 
-                {/* 
-                  Adaptive Dropdown for More / Secondary Items:
-                  Visible on lg (1024px-1279px) containing overflow items 4, 5, 6 + secondary items.
-                  Visible on 2xl+ (>= 1536px) only when secondaryNavItems exist.
-                */}
-                {(secondaryNavItems.length > 0 || overflowItemsForLg.length > 0) && (
-                  <div
-                    className={`relative ${
-                      secondaryNavItems.length > 0
-                        ? 'inline-flex xl:hidden 2xl:inline-flex'
-                        : 'inline-flex xl:hidden'
-                    }`}
-                    ref={dropdownRef}
+              {/* 
+                Adaptive Dropdown for More / Secondary Items:
+                Visible on lg (1024px-1279px) containing overflow items 4, 5, 6 + secondary items.
+                Visible on 2xl+ (>= 1536px) only when secondaryNavItems exist.
+              */}
+              {(secondaryNavItems.length > 0 || overflowItemsForLg.length > 0) && (
+                <div
+                  className={`relative ${
+                    secondaryNavItems.length > 0
+                      ? 'inline-flex xl:hidden 2xl:inline-flex'
+                      : 'inline-flex xl:hidden'
+                  }`}
+                  ref={dropdownRef}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSecondaryDropdownOpen((prev) => !prev)}
+                    aria-expanded={secondaryDropdownOpen}
+                    aria-haspopup="true"
+                    className={`
+                      flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg text-[13px] xl:text-[14px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] whitespace-nowrap shrink-0 select-none
+                      ${
+                        (secondaryDropdownOpen || isDropdownActive)
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/90 dark:bg-[#10B981]/15 dark:text-[#34D399] dark:border-[#10B981]/30 font-semibold shadow-2xs'
+                          : 'text-slate-600 dark:text-[#CBD5E1] hover:text-slate-900 dark:hover:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#1E293B]'
+                      }
+                    `}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setSecondaryDropdownOpen((prev) => !prev)}
-                      aria-expanded={secondaryDropdownOpen}
-                      aria-haspopup="true"
-                      className={`
-                        flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg text-[13px] xl:text-[14px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] whitespace-nowrap shrink-0 select-none
-                        ${
-                          (secondaryDropdownOpen || isDropdownActive)
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/90 dark:bg-[#10B981]/15 dark:text-[#34D399] dark:border-[#10B981]/30 font-semibold shadow-2xs'
-                            : 'text-slate-600 dark:text-[#CBD5E1] hover:text-slate-900 dark:hover:text-[#F8FAFC] hover:bg-slate-100 dark:hover:bg-[#1E293B]'
-                        }
-                      `}
+                    {getDropdownIcon()}
+                    <span>{getDropdownLabel()}</span>
+                    <ChevronDownIcon
+                      className={`w-3.5 h-3.5 transition-transform duration-200 opacity-80 ${
+                        secondaryDropdownOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {secondaryDropdownOpen && (
+                    <div
+                      role="menu"
+                      aria-label={`${getDropdownLabel()} Menu`}
+                      className="absolute left-1/2 -translate-x-1/2 mt-2 w-56 sm:w-60 rounded-xl bg-white dark:bg-[#1F2937] border border-slate-200 dark:border-[#334155] shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in duration-150"
                     >
-                      {getDropdownIcon()}
-                      <span>{getDropdownLabel()}</span>
-                      <ChevronDownIcon
-                        className={`w-3.5 h-3.5 transition-transform duration-200 opacity-80 ${
-                          secondaryDropdownOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
+                      {/* Overflow primary items (visible in dropdown below 1280px) */}
+                      {primaryNavItems.slice(3).map((item) => (
+                        <div key={`overflow-${item.id}`} className="xl:hidden">
+                          <NavLink
+                            to={item.path}
+                            onClick={() => setSecondaryDropdownOpen(false)}
+                            className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#273548] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-lg transition-colors"
+                            activeClassName="bg-emerald-50 text-emerald-800 dark:bg-[#10B981]/15 dark:text-[#34D399] font-semibold"
+                          >
+                            {getNavLabel(item)}
+                          </NavLink>
+                        </div>
+                      ))}
 
-                    {secondaryDropdownOpen && (
-                      <div
-                        role="menu"
-                        aria-label={`${getDropdownLabel()} Menu`}
-                        className="absolute left-1/2 -translate-x-1/2 mt-2 w-56 sm:w-60 rounded-xl bg-white dark:bg-[#1F2937] border border-slate-200 dark:border-[#334155] shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in duration-150"
-                      >
-                        {/* Overflow primary items (visible in dropdown below 1280px) */}
-                        {primaryNavItems.slice(3).map((item) => (
-                          <div key={`overflow-${item.id}`} className="xl:hidden">
+                      {/* Secondary portals (always inside dropdown if present) */}
+                      {secondaryNavItems.length > 0 && (
+                        <>
+                          <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-t border-slate-100 dark:border-[#374151] mt-1 pt-1">
+                            {getDropdownLabel()}
+                          </div>
+                          {secondaryNavItems.map((subItem) => (
                             <NavLink
-                              to={item.path}
+                              key={subItem.id}
+                              to={subItem.path}
                               onClick={() => setSecondaryDropdownOpen(false)}
                               className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#273548] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-lg transition-colors"
                               activeClassName="bg-emerald-50 text-emerald-800 dark:bg-[#10B981]/15 dark:text-[#34D399] font-semibold"
                             >
-                              {getNavLabel(item)}
+                              {getNavLabel(subItem)}
                             </NavLink>
-                          </div>
-                        ))}
-
-                        {/* Secondary portals (always inside dropdown if present) */}
-                        {secondaryNavItems.length > 0 && (
-                          <>
-                            <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-t border-slate-100 dark:border-[#374151] mt-1 pt-1">
-                              {getDropdownLabel()}
-                            </div>
-                            {secondaryNavItems.map((subItem) => (
-                              <NavLink
-                                key={subItem.id}
-                                to={subItem.path}
-                                onClick={() => setSecondaryDropdownOpen(false)}
-                                className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#273548] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-lg transition-colors"
-                                activeClassName="bg-emerald-50 text-emerald-800 dark:bg-[#10B981]/15 dark:text-[#34D399] font-semibold"
-                              >
-                                {getNavLabel(subItem)}
-                              </NavLink>
-                            ))}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </nav>
 
           {/* =====================================================================
@@ -484,7 +480,7 @@ export function Navbar() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-[#334155] bg-slate-50/80 dark:bg-[#182230]/80 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="flex items-center justify-center h-9 w-13 rounded-lg bg-white border border-slate-200 p-0.5 shadow-2xs">
-                  <img src="/civora_icon.jpeg" alt="Civora" className="h-full w-full object-contain" />
+                  <img src="/civora_icon.webp" alt="Civora" className="h-full w-full object-contain" />
                 </div>
                 <div>
                   <span className="block text-sm font-bold text-slate-900 dark:text-[#F8FAFC] leading-none">
