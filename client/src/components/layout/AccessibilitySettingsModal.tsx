@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAccessibility, type TextSizeOption } from '../../context/useAccessibility.js';
 import { useTheme, type ThemePreference } from '../../context/useTheme.js';
 import { useTranslation } from '../../context/useTranslation.js';
@@ -136,9 +137,11 @@ export function AccessibilitySettingsModal({ triggerClassName }: AccessibilitySe
         </svg>
       </button>
 
-      {isOpen && (
+      {/* Portaled to <body>: the header's backdrop-blur and the mobile drawer's
+          transform would otherwise trap this fixed overlay inside them. */}
+      {isOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[10010] flex p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="a11y-modal-title"
@@ -149,7 +152,7 @@ export function AccessibilitySettingsModal({ triggerClassName }: AccessibilitySe
         >
           <div
             ref={modalRef}
-            className="relative w-full max-w-lg bg-white dark:bg-[#1F2937] border border-[#E5E7EB] dark:border-[#374151] rounded-2xl shadow-2xl p-6 sm:p-8 text-[#111827] dark:text-[#F9FAFB]"
+            className="relative m-auto w-full max-w-lg bg-white dark:bg-[#1F2937] border border-[#E5E7EB] dark:border-[#374151] rounded-2xl shadow-2xl p-6 sm:p-8 text-[#111827] dark:text-[#F9FAFB]"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] dark:border-[#374151]">
@@ -383,7 +386,8 @@ export function AccessibilitySettingsModal({ triggerClassName }: AccessibilitySe
               </Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
